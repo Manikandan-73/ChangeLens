@@ -1,0 +1,29 @@
+import express from 'express';
+import cors from 'cors';
+import healthRoutes from './routes/healthRoutes.js';
+import { notFoundHandler } from './middleware/notFound.js';
+import { errorHandler } from './middleware/errorHandler.js';
+
+const app = express();
+
+const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+
+// Enable CORS for the decoupled React development client
+app.use(
+  cors({
+    origin: allowedOrigin,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  })
+);
+
+// Parse incoming JSON payloads
+app.use(express.json());
+
+// Core API routes
+app.use('/api/health', healthRoutes);
+
+// 404 and centralized error handling (must stay after all routes)
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+export default app;
