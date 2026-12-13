@@ -14,7 +14,7 @@ function Header() {
             <span className="brand-subtitle">GitHub Code Change Impact Analyzer</span>
           </div>
         </div>
-        <span className="phase-badge">Phase 1 · Foundation</span>
+        <span className="phase-badge">Phase 3 · Impact Analysis</span>
       </div>
     </header>
   );

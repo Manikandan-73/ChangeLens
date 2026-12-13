@@ -1,0 +1,174 @@
+import { useMemo } from 'react';
+import { buildEgoGraphLayout } from '../utils/egoGraphLayout.js';
+
+/**
+ * Interactive layered SVG visualization showing the selected file, its direct
+ * upstream imports, and its downstream direct/transitive dependents.
+ */
+function DependencyGraphView({ impact, graph, onSelectFilePath }) {
+  const layout = useMemo(() => buildEgoGraphLayout(impact), [impact]);
+
+  if (!impact?.targetFile) {
+    return null;
+  }
+
+  const targetCycles = (graph?.cycles || []).filter((cycle) =>
+    cycle.includes(impact.targetFile)
+  );
+
+  const hasConnections =
+    (impact.directDependencies?.length || 0) > 0 ||
+    (impact.totalAffectedCount || 0) > 0;
+
+  return (
+    <div className="graph-view-wrap">
+      <div className="graph-legend">
+        <span className="legend-item">
+          <span className="legend-swatch swatch-upstream" /> Upstream Import
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch swatch-target" /> Selected File
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch swatch-direct" /> Direct Dependent (Depth 1)
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch swatch-transitive" /> Transitive Dependent
+          (Depth 2+)
+        </span>
+        <span className="graph-hint">Click any node to open its source file</span>
+      </div>
+
+      {targetCycles.length > 0 ? (
+        <div className="status-alert status-alert-warning graph-cycle-note" role="status">
+          <strong>Circular dependency detected:</strong>{' '}
+          <code>{targetCycles[0].join(' → ')}</code>
+        </div>
+      ) : null}
+
+      {!hasConnections ? (
+        <div className="empty-box">
+          <code>{impact.targetFile}</code> is isolated — it has no internal
+          JS/TS imports and no files in the analyzed repository depend on it.
+        </div>
+      ) : (
+        <div className="graph-svg-scroll">
+          <svg
+            className="dependency-svg"
+            width={layout.width}
+            height={layout.height}
+            viewBox={`0 0 ${layout.width} ${layout.height}`}
+            role="img"
+            aria-label={`Dependency graph around ${impact.targetFile}`}
+          >
+            <defs>
+              <marker
+                id="arrow-upstream"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+              </marker>
+              <marker
+                id="arrow-impact"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+            </defs>
+
+            {layout.columns.map((col) => (
+              <g key={col.key}>
+                <text
+                  x={col.x + col.width / 2}
+                  y={24}
+                  textAnchor="middle"
+                  className="svg-column-title"
+                >
+                  {col.title}
+                </text>
+                {col.hiddenCount > 0 ? (
+                  <text
+                    x={col.x + col.width / 2}
+                    y={layout.height - 8}
+                    textAnchor="middle"
+                    className="svg-column-more"
+                  >
+                    +{col.hiddenCount} more in Affected Files tab
+                  </text>
+                ) : null}
+              </g>
+            ))}
+
+            {layout.edges.map((edge) => {
+              const x1 = edge.from.x + edge.from.width;
+              const y1 = edge.from.y + edge.from.height / 2;
+              const x2 = edge.to.x;
+              const y2 = edge.to.y + edge.to.height / 2;
+              const dx = (x2 - x1) * 0.5;
+              const pathD = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+
+              return (
+                <path
+                  key={edge.id}
+                  d={pathD}
+                  fill="none"
+                  className={`svg-edge svg-edge-${edge.kind}`}
+                  markerEnd={
+                    edge.kind === 'upstream'
+                      ? 'url(#arrow-upstream)'
+                      : 'url(#arrow-impact)'
+                  }
+                />
+              );
+            })}
+
+            {layout.nodes.map((node) => (
+              <g
+                key={`${node.role}-${node.filePath}`}
+                className={`svg-node svg-node-${node.role}`}
+                onClick={() => onSelectFilePath(node.filePath)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelectFilePath(node.filePath);
+                  }
+                }}
+              >
+                <title>{node.filePath}</title>
+                <rect
+                  x={node.x}
+                  y={node.y}
+                  width={node.width}
+                  height={node.height}
+                  rx="8"
+                  ry="8"
+                />
+                <text
+                  x={node.x + node.width / 2}
+                  y={node.y + node.height / 2 + 4}
+                  textAnchor="middle"
+                >
+                  {node.label}
+                </text>
+              </g>
+            ))}
+          </svg>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default DependencyGraphView;

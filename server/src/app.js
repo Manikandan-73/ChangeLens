@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import healthRoutes from './routes/healthRoutes.js';
+import repoRoutes from './routes/repoRoutes.js';
+import analysisRoutes from './routes/analysisRoutes.js';
 import { notFoundHandler } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -21,6 +23,8 @@ app.use(express.json());
 
 // Core API routes
 app.use('/api/health', healthRoutes);
+app.use('/api/repos', repoRoutes);
+app.use('/api/analysis', analysisRoutes);
 
 // 404 and centralized error handling (must stay after all routes)
 app.use(notFoundHandler);
