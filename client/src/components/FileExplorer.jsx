@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FileCodeIcon, FolderIcon } from './Icons.jsx';
+
+const AUTO_EXPAND_LIMIT = 150;
 
 /**
  * Formats byte size into a readable string for the file explorer.
@@ -7,8 +10,6 @@ const formatFileSize = (bytes) => {
   if (bytes < 1024) return `${bytes} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
 };
-
-const AUTO_EXPAND_LIMIT = 150;
 
 /**
  * Converts a sorted flat list of file entries into a nested folder/file tree structure
@@ -93,13 +94,14 @@ function TreeNode({
         <button
           type="button"
           className="tree-folder-btn"
-          style={{ paddingLeft: `${0.65 + depth * 0.9}rem` }}
+          style={{ paddingLeft: `${0.6 + depth * 0.85}rem` }}
           onClick={() => onToggleFolder(node.path)}
           aria-expanded={isExpanded}
         >
           <span className="tree-chevron" aria-hidden="true">
             {isExpanded ? '▾' : '▸'}
           </span>
+          <FolderIcon open={isExpanded} className="icon-svg icon-folder" />
           <span className="tree-folder-name">{node.name}</span>
         </button>
 
@@ -131,14 +133,15 @@ function TreeNode({
       <button
         type="button"
         className={`tree-file-btn ${isSelected ? 'is-selected' : ''}`}
-        style={{ paddingLeft: `${0.85 + depth * 0.9}rem` }}
+        style={{ paddingLeft: `${0.8 + depth * 0.85}rem` }}
         onClick={() => onSelectFile(node.file)}
         title={node.path}
       >
+        <FileCodeIcon className="icon-svg icon-file" />
+        <span className="tree-file-name">{node.name}</span>
         <span className={`ext-badge ext-${extLabel.toLowerCase()}`}>
           {extLabel}
         </span>
-        <span className="tree-file-name">{node.name}</span>
         <span className="tree-file-size">
           {node.file.isTooLarge ? '>500 KB' : formatFileSize(node.file.size)}
         </span>
@@ -148,7 +151,7 @@ function TreeNode({
 }
 
 /**
- * Interactive collapsible file explorer for supported JS/TS repository files.
+ * Interactive collapsible IDE file explorer for supported JS/TS repository files.
  */
 function FileExplorer({ files, selectedPath, onSelectFile }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -164,7 +167,6 @@ function FileExplorer({ files, selectedPath, onSelectFile }) {
   const hasSearch = Boolean(searchQuery.trim());
   const shouldAutoExpand = hasSearch && filteredFiles.length <= AUTO_EXPAND_LIMIT;
 
-  // Expand top-level folders whenever a new repository file list arrives.
   useEffect(() => {
     const topFolders = new Set();
     for (const file of files) {
@@ -190,9 +192,9 @@ function FileExplorer({ files, selectedPath, onSelectFile }) {
   };
 
   return (
-    <aside className="card explorer-panel" aria-labelledby="explorer-heading">
-      <div className="panel-header">
-        <h3 id="explorer-heading">Source Files</h3>
+    <aside className="ide-panel explorer-panel" aria-labelledby="explorer-heading">
+      <div className="panel-header-bar">
+        <h3 id="explorer-heading">Explorer</h3>
         <span className="tag">{filteredFiles.length}</span>
       </div>
 
@@ -205,7 +207,7 @@ function FileExplorer({ files, selectedPath, onSelectFile }) {
             id="file-filter-input"
             type="search"
             className="explorer-search"
-            placeholder="Filter by file name or path..."
+            placeholder="Filter files by path..."
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
           />

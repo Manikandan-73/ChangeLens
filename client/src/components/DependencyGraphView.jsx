@@ -27,7 +27,7 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
           <span className="legend-swatch swatch-upstream" /> Upstream Import
         </span>
         <span className="legend-item">
-          <span className="legend-swatch swatch-target" /> Selected File
+          <span className="legend-swatch swatch-target" /> Selected Source File
         </span>
         <span className="legend-item">
           <span className="legend-swatch swatch-direct" /> Direct Dependent (Depth 1)
@@ -36,7 +36,9 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
           <span className="legend-swatch swatch-transitive" /> Transitive Dependent
           (Depth 2+)
         </span>
-        <span className="graph-hint">Click any node to open its source file</span>
+        <span className="graph-hint">
+          Click any node to inspect its source in Repository Explorer
+        </span>
       </div>
 
       {targetCycles.length > 0 ? (
@@ -74,7 +76,7 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
               </marker>
               <marker
-                id="arrow-impact"
+                id="arrow-direct"
                 viewBox="0 0 10 10"
                 refX="9"
                 refY="5"
@@ -83,6 +85,17 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
                 orient="auto"
               >
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+              <marker
+                id="arrow-transitive"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
               </marker>
             </defs>
 
@@ -103,7 +116,7 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
                     textAnchor="middle"
                     className="svg-column-more"
                   >
-                    +{col.hiddenCount} more in Affected Files tab
+                    +{col.hiddenCount} more in Affected Files list
                   </text>
                 ) : null}
               </g>
@@ -117,17 +130,27 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
               const dx = (x2 - x1) * 0.5;
               const pathD = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 
+              const isTransitive = edge.to.role === 'transitive';
+              const edgeKindClass =
+                edge.kind === 'upstream'
+                  ? 'svg-edge-upstream'
+                  : isTransitive
+                    ? 'svg-edge-transitive'
+                    : 'svg-edge-direct';
+              const markerId =
+                edge.kind === 'upstream'
+                  ? 'url(#arrow-upstream)'
+                  : isTransitive
+                    ? 'url(#arrow-transitive)'
+                    : 'url(#arrow-direct)';
+
               return (
                 <path
                   key={edge.id}
                   d={pathD}
                   fill="none"
-                  className={`svg-edge svg-edge-${edge.kind}`}
-                  markerEnd={
-                    edge.kind === 'upstream'
-                      ? 'url(#arrow-upstream)'
-                      : 'url(#arrow-impact)'
-                  }
+                  className={`svg-edge ${edgeKindClass}`}
+                  markerEnd={markerId}
                 />
               );
             })}
@@ -147,6 +170,17 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
                 }}
               >
                 <title>{node.filePath}</title>
+                {node.role === 'target' ? (
+                  <rect
+                    x={node.x - 3}
+                    y={node.y - 3}
+                    width={node.width + 6}
+                    height={node.height + 6}
+                    rx="10"
+                    ry="10"
+                    className="svg-target-halo"
+                  />
+                ) : null}
                 <rect
                   x={node.x}
                   y={node.y}

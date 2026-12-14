@@ -1,7 +1,10 @@
+import { BranchIcon } from './Icons.jsx';
+
 /**
- * Displays repository metadata and tree summary returned from POST /api/repos/inspect.
+ * Compact repository summary bar showing repository name, owner, branch,
+ * language, stars, supported file count, API quota, and connection status.
  */
-function RepoInfoBanner({ repository, tree, rateLimit }) {
+function RepoInfoBanner({ repository, tree, rateLimit, health }) {
   if (!repository) {
     return null;
   }
@@ -19,59 +22,69 @@ function RepoInfoBanner({ repository, tree, rateLimit }) {
   const isLowQuota = Boolean(
     rateLimit && (rateLimit.isLowQuota || rateLimit.remaining <= 10)
   );
+  const apiOnline = Boolean(health && health.status === 'ok');
 
   return (
-    <section className="card repo-info-card" aria-labelledby="repo-info-heading">
-      <div className="repo-info-top">
-        <div>
-          <h2 id="repo-info-heading" className="repo-full-name">
-            <a
-              href={repository.htmlUrl}
-              target="_blank"
-              rel="noreferrer"
+    <section className="card repo-header-bar" aria-labelledby="repo-info-heading">
+      <div className="repo-header-main">
+        <div className="repo-header-identity">
+          <div className="repo-title-row">
+            <h2 id="repo-info-heading" className="repo-full-name">
+              <a
+                href={repository.htmlUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {repository.fullName}
+              </a>
+            </h2>
+            <span className="branch-pill">
+              <BranchIcon className="icon-svg icon-xs" />
+              <span>{repository.defaultBranch}</span>
+            </span>
+            <span
+              className={`status-pill ${apiOnline ? 'pill-success' : 'pill-neutral'}`}
             >
-              {repository.fullName}
-            </a>
-          </h2>
+              {apiOnline ? 'API Connected' : 'API Status Unknown'}
+            </span>
+          </div>
           <p className="repo-description">
             {repository.description || 'No repository description provided.'}
           </p>
         </div>
 
-        <span className="branch-pill">
-          Branch: <strong>{repository.defaultBranch}</strong>
-        </span>
-      </div>
-
-      <div className="repo-meta-grid">
-        <div className="repo-meta-item">
-          <span className="status-label">Primary Language</span>
-          <span className="repo-meta-value">{repository.language}</span>
-        </div>
-        <div className="repo-meta-item">
-          <span className="status-label">Stars</span>
-          <span className="repo-meta-value">
-            {repository.stars.toLocaleString()}
-          </span>
-        </div>
-        <div className="repo-meta-item">
-          <span className="status-label">Supported JS/TS Files</span>
-          <span className="repo-meta-value">{fileCountDisplay}</span>
-        </div>
-        <div className="repo-meta-item">
-          <span className="status-label">GitHub API Quota</span>
-          <span
-            className={`repo-meta-value ${isLowQuota ? 'quota-low' : ''}`}
-          >
-            {rateLimit
-              ? `${rateLimit.remaining} / ${rateLimit.limit} left`
-              : 'Available'}
-          </span>
+        <div className="repo-compact-metrics">
+          <div className="compact-metric">
+            <span className="compact-metric-label">Owner</span>
+            <span className="compact-metric-val">{repository.owner}</span>
+          </div>
+          <div className="compact-metric">
+            <span className="compact-metric-label">Language</span>
+            <span className="compact-metric-val">{repository.language}</span>
+          </div>
+          <div className="compact-metric">
+            <span className="compact-metric-label">Stars</span>
+            <span className="compact-metric-val">
+              {repository.stars.toLocaleString()}
+            </span>
+          </div>
+          <div className="compact-metric">
+            <span className="compact-metric-label">JS/TS Files</span>
+            <span className="compact-metric-val">{fileCountDisplay}</span>
+          </div>
+          <div className="compact-metric">
+            <span className="compact-metric-label">GitHub Quota</span>
+            <span className={`compact-metric-val ${isLowQuota ? 'quota-low' : ''}`}>
+              {rateLimit
+                ? `${rateLimit.remaining} / ${rateLimit.limit}`
+                : 'Available'}
+            </span>
+          </div>
         </div>
       </div>
 
       {isLowQuota ? (
-        <div className="status-alert status-alert-warning" role="status">
+        <div className="status-alert status-alert-warning compact-alert" role="status">
           <strong>Low GitHub API quota:</strong> Only {rateLimit.remaining}{' '}
           requests remaining
           {rateLimit.resetAt
@@ -83,7 +96,7 @@ function RepoInfoBanner({ repository, tree, rateLimit }) {
       ) : null}
 
       {tree.truncated ? (
-        <div className="status-alert status-alert-warning" role="status">
+        <div className="status-alert status-alert-warning compact-alert" role="status">
           <strong>Incomplete repository tree:</strong> GitHub truncated the
           recursive tree response after{' '}
           {tree.totalTreeEntries?.toLocaleString() || 'many'} entries, so the
@@ -92,7 +105,7 @@ function RepoInfoBanner({ repository, tree, rateLimit }) {
       ) : null}
 
       {tree.fileListTruncated ? (
-        <div className="status-alert status-alert-warning" role="status">
+        <div className="status-alert status-alert-warning compact-alert" role="status">
           <strong>Large repository limit applied:</strong> Displaying the first{' '}
           {tree.supportedFileCount.toLocaleString()} of{' '}
           {totalSupported.toLocaleString()} JS/TS files to keep the explorer

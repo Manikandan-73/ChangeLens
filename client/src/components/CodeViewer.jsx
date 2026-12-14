@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { tokenizeCodeLine } from '../utils/syntaxHighlight.js';
+import { ImpactGraphIcon } from './Icons.jsx';
 
 const MAX_RENDERED_LINES = 1500;
 const MAX_LINE_PREVIEW_CHARS = 2000;
@@ -9,8 +11,8 @@ const formatFileSize = (bytes) => {
 };
 
 /**
- * Displays decoded source code for the currently selected repository file,
- * with explicit empty, loading, error, and large-file rendering guards.
+ * IDE-style dark code viewer with line numbers, safe JS/TS syntax highlighting,
+ * and explicit empty, loading, error, and large-file rendering guards.
  */
 function CodeViewer({
   selectedPath,
@@ -58,15 +60,17 @@ function CodeViewer({
 
   if (!selectedPath) {
     return (
-      <section className="card viewer-panel" aria-labelledby="viewer-heading">
-        <h3 id="viewer-heading" className="sr-only">
-          Source Code Viewer
-        </h3>
-        <div className="viewer-empty">
-          <p className="viewer-empty-title">No file selected</p>
-          <p className="viewer-empty-subtitle">
-            Choose any JavaScript or TypeScript file from the explorer on the
-            left to fetch and inspect its source code.
+      <section className="ide-panel editor-panel" aria-labelledby="viewer-heading">
+        <div className="editor-header-bar">
+          <h3 id="viewer-heading" className="editor-title-muted">
+            Source Editor
+          </h3>
+        </div>
+        <div className="editor-empty">
+          <p className="editor-empty-title">Select a source file</p>
+          <p className="editor-empty-subtitle">
+            Choose any JavaScript or TypeScript file from the Explorer on the
+            left to view its source code and run change impact analysis.
           </p>
         </div>
       </section>
@@ -74,20 +78,31 @@ function CodeViewer({
   }
 
   return (
-    <section className="card viewer-panel" aria-labelledby="viewer-heading">
-      <div className="viewer-toolbar">
-        <div className="viewer-path-wrap">
-          <h3 id="viewer-heading" className="viewer-path" title={selectedPath}>
+    <section className="ide-panel editor-panel" aria-labelledby="viewer-heading">
+      <div className="editor-header-bar">
+        <div className="editor-tab-info">
+          <span className="editor-file-dot" aria-hidden="true" />
+          <h3 id="viewer-heading" className="editor-path" title={selectedPath}>
             {selectedPath}
           </h3>
           {fileData && !loading && !error ? (
-            <span className="viewer-stats">
+            <span className="editor-stats">
               {lines.length.toLocaleString()} lines · {formatFileSize(fileData.size)}
             </span>
           ) : null}
         </div>
 
-        <div className="viewer-actions">
+        <div className="editor-actions">
+          {fileData && !loading && !error ? (
+            <button
+              type="button"
+              className="btn btn-editor-ghost btn-sm"
+              onClick={handleCopy}
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          ) : null}
+
           {onAnalyzeImpact ? (
             <button
               type="button"
@@ -95,37 +110,29 @@ function CodeViewer({
               onClick={() => onAnalyzeImpact(selectedPath)}
               disabled={analysisLoading}
             >
-              {analysisLoading ? 'Analyzing...' : 'Analyze Impact'}
-            </button>
-          ) : null}
-
-          {fileData && !loading && !error ? (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleCopy}
-            >
-              {copied ? 'Copied' : 'Copy Source'}
+              <ImpactGraphIcon className="icon-svg icon-xs" />
+              <span>{analysisLoading ? 'Analyzing...' : 'Analyze Impact'}</span>
             </button>
           ) : null}
         </div>
       </div>
 
       {loading ? (
-        <div className="viewer-loading" role="status">
+        <div className="editor-loading" role="status">
           Fetching <code>{selectedPath}</code> from GitHub...
         </div>
       ) : error ? (
-        <div className="status-alert status-alert-error" role="alert">
-          <strong>Unable to load file:</strong> {error}
+        <div className="editor-error-wrap">
+          <div className="status-alert status-alert-error" role="alert">
+            <strong>Unable to load file:</strong> {error}
+          </div>
         </div>
       ) : fileData ? (
         <>
           {hasLongLines ? (
-            <div className="status-alert status-alert-warning viewer-notice" role="status">
+            <div className="editor-notice" role="status">
               Long minified lines (&gt;{MAX_LINE_PREVIEW_CHARS} chars) are truncated
-              in the preview to keep scrolling smooth. Use <strong>Copy Source</strong>{' '}
-              for the full text.
+              for smooth scrolling. Use <strong>Copy</strong> for the full text.
             </div>
           ) : null}
 
@@ -137,14 +144,28 @@ function CodeViewer({
                     line.length > MAX_LINE_PREVIEW_CHARS
                       ? `${line.slice(0, MAX_LINE_PREVIEW_CHARS)} … [line truncated]`
                       : line;
+                  const tokens = tokenizeCodeLine(displayLine);
 
                   return (
-                    <tr key={index}>
+                    <tr key={index} className="code-row">
                       <td className="line-number" aria-hidden="true">
                         {index + 1}
                       </td>
                       <td className="line-code">
-                        <code>{displayLine || ' '}</code>
+                        <code>
+                          {tokens.map((token, tokenIdx) => (
+                            <span
+                              key={tokenIdx}
+                              className={
+                                token.type === 'plain'
+                                  ? undefined
+                                  : `tok-${token.type}`
+                              }
+                            >
+                              {token.text}
+                            </span>
+                          ))}
+                        </code>
                       </td>
                     </tr>
                   );
@@ -154,14 +175,14 @@ function CodeViewer({
           </div>
 
           {isLineCountCapped ? (
-            <div className="viewer-footer-bar">
+            <div className="editor-footer-bar">
               <span>
                 Showing first {MAX_RENDERED_LINES.toLocaleString()} of{' '}
                 {lines.length.toLocaleString()} lines.
               </span>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-editor-ghost btn-sm"
                 onClick={() => setShowAllLines(true)}
               >
                 Show All Lines

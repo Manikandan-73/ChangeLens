@@ -71,4 +71,64 @@ export const analyzeFileImpact = async (
   return response.data;
 };
 
+/**
+ * Persists a completed impact analysis report to MongoDB.
+ */
+export const saveImpactReport = async (
+  { analysisData, repository },
+  { signal } = {}
+) => {
+  const activeRepo = repository || analysisData?.repository;
+  const payload = {
+    repository: activeRepo,
+    branch: analysisData?.branch || activeRepo?.defaultBranch,
+    targetFile: analysisData?.targetFile || analysisData?.impact?.targetFile,
+    impact: analysisData?.impact,
+    graph: analysisData?.graph,
+    diagnostics: analysisData?.diagnostics,
+    completeness: analysisData?.completeness,
+    warnings: analysisData?.warnings,
+  };
+
+  const response = await apiClient.post('/reports', payload, {
+    timeout: 20000,
+    signal,
+  });
+  return response.data;
+};
+
+/**
+ * Fetches summaries of previously saved impact reports from MongoDB.
+ */
+export const fetchSavedReports = async ({ limit = 30 } = {}, { signal } = {}) => {
+  const response = await apiClient.get('/reports', {
+    params: { limit },
+    timeout: 15000,
+    signal,
+  });
+  return response.data;
+};
+
+/**
+ * Fetches a full saved impact report (including graph & diagnostics) by ID.
+ */
+export const fetchSavedReportById = async (reportId, { signal } = {}) => {
+  const response = await apiClient.get(
+    `/reports/${encodeURIComponent(reportId)}`,
+    { timeout: 15000, signal }
+  );
+  return response.data;
+};
+
+/**
+ * Deletes a saved impact report by ID.
+ */
+export const deleteSavedReportById = async (reportId, { signal } = {}) => {
+  const response = await apiClient.delete(
+    `/reports/${encodeURIComponent(reportId)}`,
+    { timeout: 15000, signal }
+  );
+  return response.data;
+};
+
 export default apiClient;
