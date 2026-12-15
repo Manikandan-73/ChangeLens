@@ -169,11 +169,13 @@ ChangeLens/
 
 ---
 
-## Prerequisites & Installation
+## Local Development Setup
+
+### Prerequisites & Installation
 
 - **Node.js** `v18+` (verified on `v22.21.0`)
 - **npm** `v9+` (verified on `10.9.4`)
-- **MongoDB** (local MongoDB Community Server or MongoDB Atlas URI)
+- **MongoDB** (local MongoDB Community Server on `localhost:27017`, or a MongoDB Atlas URI)
 - **Git**
 
 Install dependencies for both services:
@@ -186,13 +188,11 @@ cd ../client
 npm install
 ```
 
----
+### Local Environment Variable Setup
 
-## Environment Variable Setup
+Create local `.env` files from the provided templates (ignored by `.gitignore` — never commit `.env` files or real credentials):
 
-Create local `.env` files from the provided templates (ignored by `.gitignore`):
-
-### Backend (`server/.env`)
+#### Backend (`server/.env`)
 
 Copy `server/.env.example` to `server/.env`:
 
@@ -205,12 +205,12 @@ GITHUB_TOKEN=
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
-| `PORT` | No (default `5000`) | HTTP port for the Express server. |
-| `MONGODB_URI` | Recommended | MongoDB connection string. If unset or unreachable, the server continues running and reports `disconnected` in `/api/health`. |
+| `PORT` | No (default `5000`) | HTTP port for the Express server (`process.env.PORT`). |
+| `MONGODB_URI` | Recommended | MongoDB connection string (`mongodb://localhost:27017/changelens` for local MongoDB, or an Atlas SRV URI). If unset or unreachable, the server continues running and reports `disconnected` in `/api/health`. |
 | `CLIENT_URL` | No (default `http://localhost:5173`) | Allowed CORS origin for the React frontend. |
-| `GITHUB_TOKEN` | Optional | Fine-grained GitHub PAT scoped strictly to **Public Repositories (read-only)**. Raises GitHub REST API rate limit from `60` to `5,000` requests/hour. Never use a classic `repo` token with private repo access. |
+| `GITHUB_TOKEN` | Optional | Fine-grained GitHub PAT scoped strictly to **Public Repositories (read-only)**. Raises GitHub REST API rate limit from `60` to `5,000` requests/hour. Kept backend-only; never use a classic `repo` token with private repo access. |
 
-### Frontend (`client/.env`)
+#### Frontend (`client/.env`)
 
 Copy `client/.env.example` to `client/.env`:
 
@@ -220,26 +220,118 @@ VITE_API_URL=http://localhost:5000/api
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
-| `VITE_API_URL` | No (default `http://localhost:5000/api`) | Base URL used by the Axios API client. |
+| `VITE_API_URL` | No (default `http://localhost:5000/api`) | Base URL used by the Axios API client (`client/src/services/api.js`), falling back to `http://localhost:5000/api` for local development. |
 
----
+### Running Locally
 
-## Running the Application
-
-Run the backend and frontend in two separate terminals:
+1. Ensure your local **MongoDB Community Server** service is running on `localhost:27017` (or that `MONGODB_URI` in `server/.env` points to your configured database).
+2. Run the backend and frontend in two separate terminals:
 
 ```bash
 # Terminal 1 – Backend (development with nodemon)
 cd server
 npm run dev
 # Or production mode: npm start
+```
 
+```bash
 # Terminal 2 – Frontend (Vite dev server)
 cd client
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+3. Open `http://localhost:5173` in your browser and confirm `GET http://localhost:5000/api/health` reports `"status": "ok"` and `"database.status": "connected"`.
+
+---
+
+## Cloud Deployment (MongoDB Atlas + Render + Vercel)
+
+ChangeLens is structured as a decoupled client–server application ready for hosted deployment using **MongoDB Atlas** (database), **Render** (Express API), and **Vercel** (React + Vite SPA).
+
+### Recommended Deployment Order
+
+1. **MongoDB Atlas** → create cluster, database user, and network access, then copy `MONGODB_URI`.
+2. **Render (Backend)** → deploy `server/` using `MONGODB_URI` and obtain the live Render service URL (`https://<your-render-service>.onrender.com`).
+3. **Vercel (Frontend)** → deploy `client/` with `VITE_API_URL` pointing to `https://<your-render-service>.onrender.com/api` and obtain the live Vercel URL (`https://<your-vercel-app>.vercel.app`).
+4. **Update Render `CLIENT_URL`** → update `CLIENT_URL` in Render to match the exact Vercel production URL (without a trailing slash) so CORS permits requests from the deployed UI.
+
+### 1. MongoDB Atlas Setup
+
+1. Sign in to [MongoDB Atlas](https://www.mongodb.com/atlas) and create a project and cluster (the shared free tier works for evaluation).
+2. Under **Database Access**, create a database user with a strong password and `readWriteAnyDatabase` (or `readWrite` on the `changelens` database).
+3. Under **Network Access**, allow connections from your Render backend (add `0.0.0.0/0` if using dynamic Render outbound IPs, or allowlist Render's static outbound IP addresses if configured on your Render plan).
+4. Click **Connect → Drivers (Node.js)** and copy the SRV connection string, inserting the database name `changelens` before the query string:
+   ```text
+   mongodb+srv://<db_username>:<db_password>@<cluster-host>/changelens?retryWrites=true&w=majority
+   ```
+   *(Replace placeholders only inside Render's Environment settings — never commit credentials into repository files.)*
+
+### 2. Render Backend Deployment (`server/`)
+
+Create a new **Web Service** on [Render](https://render.com) connected to your GitHub repository:
+
+| Setting | Value |
+| :--- | :--- |
+| **Root Directory** | `server` |
+| **Runtime** | `Node` |
+| **Build Command** | `npm install` |
+| **Start Command** | `npm start` (`node src/server.js`) |
+
+Configure the following **Environment Variables** in Render (Render assigns `PORT` automatically and `server/src/server.js` listens on `process.env.PORT`):
+
+| Variable | Required | Value |
+| :--- | :--- | :--- |
+| `MONGODB_URI` | Yes | Your MongoDB Atlas connection string from Step 1. |
+| `CLIENT_URL` | Yes | Exact Vercel frontend URL with **no trailing slash** (e.g., `https://<your-vercel-app>.vercel.app`). During initial deployment before Vercel is live, use a temporary placeholder and update it in Step 4. |
+| `NODE_ENV` | Recommended | `production` (suppresses stack traces in API error responses). |
+| `GITHUB_TOKEN` | Optional | Fine-grained GitHub PAT with **Public Repositories (read-only)** access only. Improves GitHub REST API rate limits (`5,000` req/hr) while remaining strictly on the backend. |
+
+Once deployed, note your Render URL (e.g., `https://<your-render-service>.onrender.com`).
+
+### 3. Vercel Frontend Deployment (`client/`)
+
+Import your GitHub repository into [Vercel](https://vercel.com):
+
+| Setting | Value |
+| :--- | :--- |
+| **Framework Preset** | `Vite` |
+| **Root Directory** | `client` |
+| **Build Command** | `npm run build` |
+| **Output Directory** | `dist` |
+
+Configure the **Environment Variable** in Vercel (**Settings → Environment Variables**):
+
+| Variable | Required | Value |
+| :--- | :--- | :--- |
+| `VITE_API_URL` | Yes | `https://<your-render-service>.onrender.com/api` (must include the `/api` suffix and **no trailing slash**). |
+
+> **Security Note:** Never configure `GITHUB_TOKEN`, `MONGODB_URI`, or any backend secret in Vercel `VITE_*` variables, as Vite embeds `VITE_*` values into public browser bundles.
+
+Deploy the project and note your live Vercel production URL (e.g., `https://<your-vercel-app>.vercel.app`).
+
+### 4. Update `CLIENT_URL` on Render for CORS
+
+Return to your **Render service → Environment**, set `CLIENT_URL` to your exact Vercel URL (`https://<your-vercel-app>.vercel.app`, with **no trailing `/`**), and save so Render restarts with the updated CORS origin.
+
+### 5. Verify the Deployed Health Endpoint & Database Connection
+
+1. Open or request the Render health endpoint (allow ~30–60 seconds if a free-tier Render instance is waking from idle):
+   ```text
+   https://<your-render-service>.onrender.com/api/health
+   ```
+2. Confirm the JSON response includes `"status": "ok"` and connected Atlas database status:
+   ```json
+   {
+     "status": "ok",
+     "service": "ChangeLens API",
+     "database": {
+       "configured": true,
+       "status": "connected",
+       "readyState": 1
+     }
+   }
+   ```
+3. Open your Vercel URL (`https://<your-vercel-app>.vercel.app`), verify the **System Status** panel shows both **API** and **MongoDB** connected, inspect a public repository, run **Analyze Impact**, and save/reload a report under **Saved Reports** to verify end-to-end Atlas persistence.
 
 ---
 
