@@ -2,6 +2,11 @@
 
 ChangeLens is a full-stack MERN developer tool that inspects public GitHub repositories, parses JavaScript and TypeScript ASTs with `@babel/parser`, builds a directed module dependency graph, and identifies direct and transitive files affected when a source file changes.
 
+- **Live Frontend (Vercel):** https://change-lens-five.vercel.app/
+- **Live Backend API (Render):** https://changelens-xs05.onrender.com/api
+- **Backend Health Check:** https://changelens-xs05.onrender.com/api/health
+- **GitHub Repository:** https://github.com/Manikandan-73/ChangeLens
+
 ---
 
 ## Problem Statement
@@ -56,7 +61,7 @@ ChangeLens uses a decoupled client–server architecture where the **Express bac
 2. **Express API (`server/`)** separates HTTP routing (`routes/`), request validation & responses (`controllers/`), external GitHub integration (`services/githubService.js`), MongoDB persistence (`models/ImpactReport.js` & `services/reportService.js`), and pure static analysis (`services/analysis/`).
 3. **Pure Analysis Pipeline:** `astDependencyExtractor.js` → `modulePathResolver.js` → `dependencyGraph.js` are completely independent of Express, MongoDB, and network I/O, coordinated by `repoAnalysisService.js`.
 
-For a detailed technical breakdown, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+For a detailed technical breakdown, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For genuine Code0 usage and verification records from development, see [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
 
 ---
 
@@ -206,9 +211,9 @@ GITHUB_TOKEN=
 | Variable | Required | Description |
 | :--- | :--- | :--- |
 | `PORT` | No (default `5000`) | HTTP port for the Express server (`process.env.PORT`). |
-| `MONGODB_URI` | Recommended | MongoDB connection string (`mongodb://localhost:27017/changelens` for local MongoDB, or an Atlas SRV URI). If unset or unreachable, the server continues running and reports `disconnected` in `/api/health`. |
+| `MONGODB_URI` | Recommended | MongoDB connection string (`mongodb://localhost:27017/changelens` for local MongoDB, or a MongoDB Atlas SRV URI). Mongoose uses this for `ImpactReport` persistence so saved reports remain available across backend restarts. If unset or unreachable, the server continues running and reports `disconnected` in `/api/health`. |
 | `CLIENT_URL` | No (default `http://localhost:5173`) | Allowed CORS origin for the React frontend. |
-| `GITHUB_TOKEN` | Optional | Fine-grained GitHub PAT scoped strictly to **Public Repositories (read-only)**. Raises GitHub REST API rate limit from `60` to `5,000` requests/hour. Kept backend-only; never use a classic `repo` token with private repo access. |
+| `GITHUB_TOKEN` | Optional | Fine-grained GitHub PAT scoped strictly to **Public Repositories (read-only)**. Raises GitHub REST API rate limit from `60` to `~5,000` requests/hour for that backend instance. Must remain strictly server-side (never exposed to frontend code or `VITE_` variables); never use a classic `repo` token with private repo access. |
 
 #### Frontend (`client/.env`)
 
@@ -244,94 +249,38 @@ npm run dev
 
 ---
 
-## Cloud Deployment (MongoDB Atlas + Render + Vercel)
+## Production Deployment (Vercel + Render + MongoDB Atlas)
 
-ChangeLens is structured as a decoupled client–server application ready for hosted deployment using **MongoDB Atlas** (database), **Render** (Express API), and **Vercel** (React + Vite SPA).
+ChangeLens is deployed as a decoupled three-tier architecture:
 
-### Recommended Deployment Order
+- **Frontend (Vercel):** [https://change-lens-five.vercel.app/](https://change-lens-five.vercel.app/) — React + Vite SPA communicating with the backend through `VITE_API_URL`.
+- **Backend (Render):** [https://changelens-xs05.onrender.com/api](https://changelens-xs05.onrender.com/api) — Express.js API using `CLIENT_URL` for CORS, `MONGODB_URI` for Atlas persistence, `PORT` assigned by Render, and server-side `GITHUB_TOKEN` for authenticated GitHub API requests (`GET /api/health` at [https://changelens-xs05.onrender.com/api/health](https://changelens-xs05.onrender.com/api/health)).
+- **Database (MongoDB Atlas):** Cloud MongoDB storage accessed via Mongoose (`ImpactReport` model) so saved impact analysis reports persist across backend restarts.
 
-1. **MongoDB Atlas** → create cluster, database user, and network access, then copy `MONGODB_URI`.
-2. **Render (Backend)** → deploy `server/` using `MONGODB_URI` and obtain the live Render service URL (`https://<your-render-service>.onrender.com`).
-3. **Vercel (Frontend)** → deploy `client/` with `VITE_API_URL` pointing to `https://<your-render-service>.onrender.com/api` and obtain the live Vercel URL (`https://<your-vercel-app>.vercel.app`).
-4. **Update Render `CLIENT_URL`** → update `CLIENT_URL` in Render to match the exact Vercel production URL (without a trailing slash) so CORS permits requests from the deployed UI.
+### Deployment Sequence
 
-### 1. MongoDB Atlas Setup
+1. **Configure MongoDB Atlas:** Create a cluster and database user in [MongoDB Atlas](https://www.mongodb.com/atlas) (e.g., `readWrite` access to `changelens`), configure Network Access so the Render backend can connect, and copy the SRV connection string (`mongodb+srv://<db_username>:<db_password>@<cluster-host>/changelens?retryWrites=true&w=majority`). Never commit database credentials to GitHub.
+2. **Deploy the backend on Render:** Create a Node Web Service on [Render](https://render.com) with Root Directory `server`, Build Command `npm install`, and Start Command `npm start` (`node src/server.js`, binding to Render's `process.env.PORT`).
+3. **Configure backend environment variables on Render:** Add `NODE_ENV`, `CLIENT_URL`, `MONGODB_URI`, and optional `GITHUB_TOKEN` (use placeholder values when documenting; configure real secrets only inside Render's dashboard).
+4. **Deploy the frontend on Vercel:** Import the repository into [Vercel](https://vercel.com) with Framework Preset `Vite`, Root Directory `client`, Build Command `npm run build`, and Output Directory `dist`.
+5. **Configure `VITE_API_URL` on Vercel:** Set `VITE_API_URL` to your Render API base URL (`https://<your-render-service>.onrender.com/api`, including `/api` with no trailing slash), then update `CLIENT_URL` on Render to the exact Vercel origin (`https://<your-vercel-app>.vercel.app`, with no trailing slash) so CORS permits browser requests.
+6. **Verify backend health and frontend connectivity:** Confirm `GET https://<your-render-service>.onrender.com/api/health` returns `"status": "ok"` with `"database.status": "connected"`, then open the Vercel frontend to verify **System Status**, GitHub inspection, impact analysis, and **Saved Reports** persistence.
 
-1. Sign in to [MongoDB Atlas](https://www.mongodb.com/atlas) and create a project and cluster (the shared free tier works for evaluation).
-2. Under **Database Access**, create a database user with a strong password and `readWriteAnyDatabase` (or `readWrite` on the `changelens` database).
-3. Under **Network Access**, allow connections from your Render backend (add `0.0.0.0/0` if using dynamic Render outbound IPs, or allowlist Render's static outbound IP addresses if configured on your Render plan).
-4. Click **Connect → Drivers (Node.js)** and copy the SRV connection string, inserting the database name `changelens` before the query string:
-   ```text
-   mongodb+srv://<db_username>:<db_password>@<cluster-host>/changelens?retryWrites=true&w=majority
-   ```
-   *(Replace placeholders only inside Render's Environment settings — never commit credentials into repository files.)*
+### Render Backend Environment Variables
 
-### 2. Render Backend Deployment (`server/`)
-
-Create a new **Web Service** on [Render](https://render.com) connected to your GitHub repository:
-
-| Setting | Value |
-| :--- | :--- |
-| **Root Directory** | `server` |
-| **Runtime** | `Node` |
-| **Build Command** | `npm install` |
-| **Start Command** | `npm start` (`node src/server.js`) |
-
-Configure the following **Environment Variables** in Render (Render assigns `PORT` automatically and `server/src/server.js` listens on `process.env.PORT`):
-
-| Variable | Required | Value |
+| Variable | Required | Purpose & Placeholder Example |
 | :--- | :--- | :--- |
-| `MONGODB_URI` | Yes | Your MongoDB Atlas connection string from Step 1. |
-| `CLIENT_URL` | Yes | Exact Vercel frontend URL with **no trailing slash** (e.g., `https://<your-vercel-app>.vercel.app`). During initial deployment before Vercel is live, use a temporary placeholder and update it in Step 4. |
-| `NODE_ENV` | Recommended | `production` (suppresses stack traces in API error responses). |
-| `GITHUB_TOKEN` | Optional | Fine-grained GitHub PAT with **Public Repositories (read-only)** access only. Improves GitHub REST API rate limits (`5,000` req/hr) while remaining strictly on the backend. |
+| `NODE_ENV` | Recommended | `production` (disables stack traces in JSON error responses). |
+| `PORT` | Provided by Render | Automatically injected by Render (`server.js` reads `process.env.PORT`). |
+| `CLIENT_URL` | Yes | Exact Vercel origin for CORS with no trailing slash (e.g., `https://<your-vercel-app>.vercel.app`). |
+| `MONGODB_URI` | Yes | MongoDB Atlas SRV string (e.g., `mongodb+srv://<db_username>:<db_password>@<cluster-host>/changelens?retryWrites=true&w=majority`). |
+| `GITHUB_TOKEN` | Optional (recommended) | Fine-grained PAT scoped only to **Public Repositories (read-only)**. Kept strictly server-side (`~5,000` req/hr shared across all users of that backend instance). |
 
-Once deployed, note your Render URL (e.g., `https://<your-render-service>.onrender.com`).
+### Vercel Frontend Environment Variables
 
-### 3. Vercel Frontend Deployment (`client/`)
-
-Import your GitHub repository into [Vercel](https://vercel.com):
-
-| Setting | Value |
-| :--- | :--- |
-| **Framework Preset** | `Vite` |
-| **Root Directory** | `client` |
-| **Build Command** | `npm run build` |
-| **Output Directory** | `dist` |
-
-Configure the **Environment Variable** in Vercel (**Settings → Environment Variables**):
-
-| Variable | Required | Value |
+| Variable | Required | Purpose & Placeholder Example |
 | :--- | :--- | :--- |
-| `VITE_API_URL` | Yes | `https://<your-render-service>.onrender.com/api` (must include the `/api` suffix and **no trailing slash**). |
-
-> **Security Note:** Never configure `GITHUB_TOKEN`, `MONGODB_URI`, or any backend secret in Vercel `VITE_*` variables, as Vite embeds `VITE_*` values into public browser bundles.
-
-Deploy the project and note your live Vercel production URL (e.g., `https://<your-vercel-app>.vercel.app`).
-
-### 4. Update `CLIENT_URL` on Render for CORS
-
-Return to your **Render service → Environment**, set `CLIENT_URL` to your exact Vercel URL (`https://<your-vercel-app>.vercel.app`, with **no trailing `/`**), and save so Render restarts with the updated CORS origin.
-
-### 5. Verify the Deployed Health Endpoint & Database Connection
-
-1. Open or request the Render health endpoint (allow ~30–60 seconds if a free-tier Render instance is waking from idle):
-   ```text
-   https://<your-render-service>.onrender.com/api/health
-   ```
-2. Confirm the JSON response includes `"status": "ok"` and connected Atlas database status:
-   ```json
-   {
-     "status": "ok",
-     "service": "ChangeLens API",
-     "database": {
-       "configured": true,
-       "status": "connected",
-       "readyState": 1
-     }
-   }
-   ```
-3. Open your Vercel URL (`https://<your-vercel-app>.vercel.app`), verify the **System Status** panel shows both **API** and **MongoDB** connected, inspect a public repository, run **Analyze Impact**, and save/reload a report under **Saved Reports** to verify end-to-end Atlas persistence.
+| `VITE_API_URL` | Yes | Deployed Render backend API URL (e.g., `https://<your-render-service>.onrender.com/api`). Never store `GITHUB_TOKEN`, `MONGODB_URI`, or backend secrets in `VITE_*` variables. |
 
 ---
 
@@ -422,9 +371,21 @@ npm run build
 
 ### Verified Results
 - **Backend unit tests (`cd server; npm test`):** **61 / 61 passed** across 16 suites (`0` failed), covering URL/path validation, GitHub payload decoding & public-repo guards, TTL caching, Babel AST extraction, relative module path resolution, directed/reverse graph BFS & cycle detection, `repoAnalysisService` concurrency/rate-limit/partial-failure orchestration, `analysisController` validation, and `reportService` / `reportController` MongoDB saved-report validation and error handling.
-- **Frontend unit tests (`cd client; npm test`):** **18 / 18 passed** across 8 suites (`0` failed), covering Axios `AbortController` cancellation, ego-graph layout, JSON impact report generation/download, Saved Reports API/view helpers, and syntax tokenization.
+- **Frontend unit tests (`cd client; npm test`):** **19 / 19 passed** across 8 suites (`0` failed), covering Axios `AbortController` cancellation, ego-graph layout & long-path truncation, JSON impact report generation/download, Saved Reports API/view helpers, and syntax tokenization.
 - **Frontend production build (`cd client; npm run build`):** Built cleanly (`105` modules transformed into `client/dist/`).
-- **Live backend endpoint checks:** `GET /api/health` (`200`, MongoDB `connected`), `POST /api/repos/inspect`, `GET /api/repos/file`, `POST /api/analysis` (`200`), and Saved Reports MongoDB persistence (`POST /api/reports`, `GET /api/reports`, `GET /api/reports/:id`, `DELETE /api/reports/:id`) verified across backend restarts.
+- **Live Production E2E Testing ([https://change-lens-five.vercel.app/](https://change-lens-five.vercel.app/) → [https://changelens-xs05.onrender.com/api](https://changelens-xs05.onrender.com/api)):**
+  - Verified live frontend loading, backend `/api/health` connectivity (MongoDB `connected`), Vercel-origin CORS configuration, and the authenticated `5,000` requests/hour GitHub API quota on Render (`GITHUB_TOKEN` configured server-side).
+  - Verified GitHub repository inspection, source file viewing, error handling for invalid URLs (`400`) and nonexistent repositories (`404`), AST dependency impact analysis, and switching between selected files without stale results.
+  - Verified browser JSON report download (`Export JSON Report`), with downloaded JSON contents subsequently verified manually, plus MongoDB Atlas report saving, retrieval, and persistence across a full page reload (`POST /api/reports`, `GET /api/reports`, `GET /api/reports/:id`) with zero console errors or unexpected network failures.
+  - *Verification scope note:* Render free-tier cold-start wake-up behavior was not directly tested because the deployed backend instance was already warm during E2E execution.
+
+### Dependency Graph Rendering Improvements
+- Implemented dependency graph node rendering and overflow improvements across [egoGraphLayout.js](client/src/utils/egoGraphLayout.js), [DependencyGraphView.jsx](client/src/components/DependencyGraphView.jsx), [global.css](client/src/styles/global.css), and [egoGraphLayout.test.js](client/tests/egoGraphLayout.test.js):
+  - Improved long file path truncation using `getShortLabel()`, prioritizing filenames and applying middle truncation when needed.
+  - Added per-node SVG `<clipPath>` boundaries to prevent text overflow.
+  - Slightly increased graph node width (`210px` → `220px`) and adjusted label typography (`11.5px` monospace) for improved text readability.
+  - Preserved full file paths through SVG `<title>` tooltips and `aria-label` attributes.
+  - Verified with `19 / 19` frontend regression tests passing and a successful Vite production build.
 
 ---
 
@@ -448,7 +409,7 @@ npm run build
 
 ### Current Limitations
 - **Public repositories only:** Private GitHub repositories and authenticated user accounts/OAuth flows are not supported; saved reports are shared per MongoDB instance without per-user authentication.
-- **GitHub API rate limit & batch cap:** Without `GITHUB_TOKEN`, GitHub limits requests to 60/hour. Analysis caps fetched files at `150` per run (`DEFAULT_MAX_ANALYZED_FILES`), skips files larger than `500 KB`, and explorer trees are capped at `2,000` files (`MAX_RETURNED_FILES`).
+- **GitHub API rate limit & batch cap:** In the deployed production environment, Render configures a server-side `GITHUB_TOKEN` providing approximately `5,000` requests/hour **shared across all users** of that deployed backend instance (not `5,000` per application user). Without `GITHUB_TOKEN`, unauthenticated GitHub REST API access is limited to `60` requests/hour per IP. Developers running ChangeLens locally can set their own server-side `GITHUB_TOKEN` in `server/.env` to use their own quota (never expose tokens in frontend code or `VITE_*` variables). Analysis caps fetched files at `150` per run (`DEFAULT_MAX_ANALYZED_FILES`), skips files larger than `500 KB`, and explorer trees are capped at `2,000` files (`MAX_RETURNED_FILES`).
 - **Module resolution scope:** Supports relative POSIX paths (`.js`, `.jsx`, `.ts`, `.tsx`, `index.*`, `.js` → `.ts`/`.tsx`). Custom `tsconfig.json` `paths` aliases (`@/...`), Webpack aliases, barrel-file symbol pruning, and non-literal dynamic imports (`require(variable)`) are not resolved.
 - **In-memory live GitHub caches:** Completed impact reports can be saved permanently to MongoDB via `ImpactReport`, while intermediate GitHub repository trees and raw source fetches remain cached in server/client memory with short TTLs (`ttlCache.js`).
 

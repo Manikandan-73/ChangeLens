@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { buildEgoGraphLayout } from '../utils/egoGraphLayout.js';
 
 /**
@@ -7,6 +7,7 @@ import { buildEgoGraphLayout } from '../utils/egoGraphLayout.js';
  */
 function DependencyGraphView({ impact, graph, onSelectFilePath }) {
   const layout = useMemo(() => buildEgoGraphLayout(impact), [impact]);
+  const clipIdPrefix = useId().replace(/:/g, '');
 
   if (!impact?.targetFile) {
     return null;
@@ -97,6 +98,19 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
               >
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
               </marker>
+              {layout.nodes.map((node, index) => (
+                <clipPath
+                  key={`clip-${node.role}-${node.filePath}`}
+                  id={`${clipIdPrefix}-node-clip-${index}`}
+                >
+                  <rect
+                    x={node.x + 8}
+                    y={node.y + 2}
+                    width={node.width - 16}
+                    height={node.height - 4}
+                  />
+                </clipPath>
+              ))}
             </defs>
 
             {layout.columns.map((col) => (
@@ -155,13 +169,14 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
               );
             })}
 
-            {layout.nodes.map((node) => (
+            {layout.nodes.map((node, index) => (
               <g
                 key={`${node.role}-${node.filePath}`}
                 className={`svg-node svg-node-${node.role}`}
                 onClick={() => onSelectFilePath(node.filePath)}
                 role="button"
                 tabIndex={0}
+                aria-label={node.filePath}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
@@ -193,6 +208,7 @@ function DependencyGraphView({ impact, graph, onSelectFilePath }) {
                   x={node.x + node.width / 2}
                   y={node.y + node.height / 2 + 4}
                   textAnchor="middle"
+                  clipPath={`url(#${clipIdPrefix}-node-clip-${index})`}
                 >
                   {node.label}
                 </text>

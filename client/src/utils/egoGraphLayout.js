@@ -1,4 +1,4 @@
-const NODE_WIDTH = 210;
+const NODE_WIDTH = 220;
 const NODE_HEIGHT = 44;
 const COLUMN_GAP = 70;
 const ROW_GAP = 14;
@@ -6,11 +6,43 @@ const PADDING_X = 24;
 const HEADER_HEIGHT = 46;
 const PADDING_BOTTOM = 24;
 const MAX_NODES_PER_COLUMN = 10;
+const MAX_LABEL_CHARS = 26;
 
-const getShortLabel = (filePath) => {
+const truncateMiddle = (text, maxLength = MAX_LABEL_CHARS) => {
+  if (text.length <= maxLength) {
+    return text;
+  }
+
+  const suffixLength = Math.min(10, Math.floor((maxLength - 1) / 2));
+  const prefixLength = maxLength - 1 - suffixLength;
+  return `${text.slice(0, prefixLength)}…${text.slice(-suffixLength)}`;
+};
+
+/**
+ * Formats a repository-relative path to fit comfortably inside a graph node
+ * while prioritizing the filename and falling back to middle truncation.
+ */
+export const getShortLabel = (filePath) => {
+  if (!filePath) {
+    return '';
+  }
+
   const parts = filePath.split('/');
-  if (parts.length <= 2) return filePath;
-  return `…/${parts.slice(-2).join('/')}`;
+  const candidate =
+    parts.length <= 2 ? filePath : `…/${parts.slice(-2).join('/')}`;
+
+  if (candidate.length <= MAX_LABEL_CHARS) {
+    return candidate;
+  }
+
+  const fileName = parts[parts.length - 1];
+  const prefixedFileName = parts.length > 1 ? `…/${fileName}` : fileName;
+
+  if (prefixedFileName.length <= MAX_LABEL_CHARS) {
+    return prefixedFileName;
+  }
+
+  return truncateMiddle(prefixedFileName, MAX_LABEL_CHARS);
 };
 
 /**
